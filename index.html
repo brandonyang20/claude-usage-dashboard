@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Usage — Brandon</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #080c10;
+    --surface: #0d1117;
+    --surface2: #161b22;
+    --border: #21262d;
+    --border2: #30363d;
+    --text: #e6edf3;
+    --muted: #7d8590;
+    --accent: #f78166;
+    --accent2: #79c0ff;
+    --accent3: #56d364;
+    --accent4: #d2a8ff;
+    --warn: #e3b341;
+    --glow: rgba(247,129,102,0.15);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline effect */
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.03) 2px,
+      rgba(0,0,0,0.03) 4px
+    );
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  /* Grid noise bg */
+  body::after {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-image:
+      linear-gradient(rgba(247,129,102,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(247,129,102,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrapper {
+    position: relative;
+    z-index: 1;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0 24px 48px;
+  }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 24px 0 32px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 32px;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-icon {
+    width: 32px;
+    height: 32px;
+    background: linear-gradient(135deg, var(--accent), #ff4500);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    box-shadow: 0 0 20px var(--glow);
+  }
+
+  .logo-text {
+    font-family: 'Syne', sans-serif;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+
+  .logo-text span {
+    color: var(--accent);
+  }
+
+  .header-meta {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .status-dot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent3);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(86,211,100,0.4); }
+    50% { opacity: 0.7; box-shadow: 0 0 0 4px rgba(86,211,100,0); }
+  }
+
+  .last-updated {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .refresh-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .refresh-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(247,129,102,0.05);
+  }
+
+  .refresh-btn.spinning svg {
+    animation: spin 0.6s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* STAT CARDS */
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+
+  @media (max-width: 900px) {
+    .cards-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--card-accent, var(--accent)), transparent);
+    opacity: 0.6;
+  }
+
+  .card:hover { border-color: var(--border2); }
+
+  .card.c-cost { --card-accent: var(--accent); }
+  .card.c-input { --card-accent: var(--accent2); }
+  .card.c-output { --card-accent: var(--accent4); }
+  .card.c-calls { --card-accent: var(--accent3); }
+
+  .card-label {
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  .card-value {
+    font-family: 'Syne', sans-serif;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    line-height: 1;
+    margin-bottom: 8px;
+  }
+
+  .card.c-cost .card-value { color: var(--accent); }
+  .card.c-input .card-value { color: var(--accent2); }
+  .card.c-output .card-value { color: var(--accent4); }
+  .card.c-calls .card-value { color: var(--accent3); }
+
+  .card-sub {
+    color: var(--muted);
+    font-size: 10px;
+  }
+
+  .card-bg-icon {
+    position: absolute;
+    right: 16px;
+    bottom: 12px;
+    font-size: 40px;
+    opacity: 0.04;
+  }
+
+  /* BOTTOM GRID */
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+
+  @media (max-width: 800px) {
+    .bottom-grid { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .panel-title {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .panel-title::before {
+    content: '';
+    width: 3px;
+    height: 12px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  .panel-body {
+    padding: 20px;
+  }
+
+  /* CHART */
+  .chart-wrap {
+    position: relative;
+    height: 200px;
+  }
+
+  /* TABLE */
+  .log-table {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .log-table table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .log-table th {
+    text-align: left;
+    padding: 12px 16px;
+    font-size: 10px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+    font-weight: 500;
+  }
+
+  .log-table td {
+    padding: 11px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    vertical-align: middle;
+  }
+
+  .log-table tr:last-child td { border-bottom: none; }
+
+  .log-table tr:hover td {
+    background: rgba(255,255,255,0.02);
+  }
+
+  .td-time { color: var(--muted); font-size: 11px; }
+  .td-workflow {
+    color: var(--accent2);
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .td-model { color: var(--muted); font-size: 11px; }
+  .td-tokens { color: var(--text); font-variant-numeric: tabular-nums; }
+  .td-cost { color: var(--accent3); font-variant-numeric: tabular-nums; }
+
+  /* Workflow breakdown */
+  .workflow-list { display: flex; flex-direction: column; gap: 12px; }
+
+  .wf-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .wf-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .wf-name {
+    color: var(--text);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 200px;
+  }
+
+  .wf-cost {
+    color: var(--accent);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+
+  .wf-bar-bg {
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .wf-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), #ff6b35);
+    border-radius: 2px;
+    transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .wf-calls {
+    color: var(--muted);
+    font-size: 10px;
+  }
+
+  /* loading / empty */
+  .loading-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 60px 20px;
+    gap: 16px;
+    color: var(--muted);
+  }
+
+  .loader {
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  .error-state {
+    padding: 24px;
+    color: var(--accent);
+    font-size: 12px;
+    text-align: center;
+  }
+
+  /* Today badge */
+  .today-badge {
+    background: rgba(86,211,100,0.1);
+    border: 1px solid rgba(86,211,100,0.2);
+    color: var(--accent3);
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+  }
+
+  /* Section header */
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .section-title {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .section-title::before {
+    content: '';
+    width: 3px;
+    height: 12px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  .row-count {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .empty-msg {
+    text-align: center;
+    color: var(--muted);
+    padding: 40px;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">⚡</div>
+      <div>
+        <div class="logo-text">claude<span>.</span>usage</div>
+        <div style="color:var(--muted);font-size:10px;margin-top:2px;">WeJump Digital · Brandon</div>
+      </div>
+    </div>
+    <div class="header-meta">
+      <div class="status-dot"><div class="dot"></div> LIVE</div>
+      <div class="last-updated" id="lastUpdated">—</div>
+      <button class="refresh-btn" id="refreshBtn" onclick="loadData()">
+        <svg id="refreshIcon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <path d="M23 4v6h-6M1 20v-6h6"/>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+        </svg>
+        Refresh
+      </button>
+    </div>
+  </header>
+
+  <!-- STAT CARDS -->
+  <div class="cards-grid">
+    <div class="card c-cost">
+      <div class="card-label">Total Cost</div>
+      <div class="card-value" id="totalCost">—</div>
+      <div class="card-sub" id="todayCost">today: —</div>
+      <div class="card-bg-icon">$</div>
+    </div>
+    <div class="card c-input">
+      <div class="card-label">Input Tokens</div>
+      <div class="card-value" id="totalInput">—</div>
+      <div class="card-sub" id="todayInput">today: —</div>
+      <div class="card-bg-icon">↓</div>
+    </div>
+    <div class="card c-output">
+      <div class="card-label">Output Tokens</div>
+      <div class="card-value" id="totalOutput">—</div>
+      <div class="card-sub" id="todayOutput">today: —</div>
+      <div class="card-bg-icon">↑</div>
+    </div>
+    <div class="card c-calls">
+      <div class="card-label">API Calls</div>
+      <div class="card-value" id="totalCalls">—</div>
+      <div class="card-sub" id="todayCalls">today: —</div>
+      <div class="card-bg-icon">#</div>
+    </div>
+  </div>
+
+  <!-- CHART + WORKFLOW BREAKDOWN -->
+  <div class="bottom-grid">
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Daily Cost (USD)</div>
+        <span id="chartDays" style="color:var(--muted);font-size:10px;">last 14 days</span>
+      </div>
+      <div class="panel-body">
+        <div class="chart-wrap">
+          <canvas id="costChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">By Workflow</div>
+        <span id="wfCount" style="color:var(--muted);font-size:10px;"></span>
+      </div>
+      <div class="panel-body">
+        <div class="workflow-list" id="workflowList">
+          <div class="loading-state"><div class="loader"></div><span>Loading...</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOG TABLE -->
+  <div class="section-header">
+    <div class="section-title">Recent Calls</div>
+    <span class="row-count" id="rowCount"></span>
+  </div>
+  <div class="log-table" id="logTable">
+    <div class="loading-state"><div class="loader"></div><span>Fetching data...</span></div>
+  </div>
+
+</div>
+
+<script>
+const SHEET_ID = '1RJZTrWrjoKvjn2DvXfQ5y44vPL2iz0yDT8M87YIre9E';
+const API_KEY = 'AIzaSyA5w10PyPEszNHhJ1xqanBH5jYNClF0m5g';
+const SHEET_NAME = 'usage';
+
+let chartInstance = null;
+let allRows = [];
+
+function fmt(n) {
+  if (n >= 1000000) return (n/1000000).toFixed(1) + 'M';
+  if (n >= 1000) return (n/1000).toFixed(1) + 'K';
+  return n.toLocaleString();
+}
+
+function fmtCost(n) {
+  if (n >= 1) return '$' + n.toFixed(2);
+  return '$' + n.toFixed(4);
+}
+
+function toDate(ts) {
+  if (!ts) return null;
+  const d = new Date(ts);
+  return isNaN(d) ? null : d;
+}
+
+function todayStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function parseRow(r) {
+  // r = [timestamp, workflow, model, input_tokens, output_tokens, cost_usd]
+  return {
+    timestamp: r[0] || '',
+    workflow:  r[1] || 'unknown',
+    model:     r[2] || '—',
+    input:     parseInt(r[3]) || 0,
+    output:    parseInt(r[4]) || 0,
+    cost:      parseFloat(r[5]) || 0,
+  };
+}
+
+async function loadData() {
+  const btn = document.getElementById('refreshBtn');
+  const icon = document.getElementById('refreshIcon');
+  btn.classList.add('spinning');
+
+  try {
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${SHEET_NAME}?key=${API_KEY}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    const rows = (data.values || []).slice(1); // skip header
+    allRows = rows.map(parseRow).filter(r => r.timestamp);
+
+    renderCards();
+    renderChart();
+    renderWorkflows();
+    renderTable();
+
+    document.getElementById('lastUpdated').textContent =
+      'updated ' + new Date().toLocaleTimeString('en-MY', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+
+  } catch(e) {
+    document.getElementById('logTable').innerHTML =
+      `<div class="error-state">⚠ ${e.message}<br><span style="color:var(--muted);font-size:11px;margin-top:8px;display:block;">Check API key & sheet permissions</span></div>`;
+  } finally {
+    btn.classList.remove('spinning');
+  }
+}
+
+function renderCards() {
+  const today = todayStr();
+  const todayRows = allRows.filter(r => r.timestamp.startsWith(today));
+
+  const sum = (arr, key) => arr.reduce((a,b) => a + b[key], 0);
+
+  document.getElementById('totalCost').textContent   = fmtCost(sum(allRows,'cost'));
+  document.getElementById('totalInput').textContent  = fmt(sum(allRows,'input'));
+  document.getElementById('totalOutput').textContent = fmt(sum(allRows,'output'));
+  document.getElementById('totalCalls').textContent  = allRows.length;
+
+  document.getElementById('todayCost').textContent   = `today: ${fmtCost(sum(todayRows,'cost'))}`;
+  document.getElementById('todayInput').textContent  = `today: ${fmt(sum(todayRows,'input'))}`;
+  document.getElementById('todayOutput').textContent = `today: ${fmt(sum(todayRows,'output'))}`;
+  document.getElementById('todayCalls').textContent  = `today: ${todayRows.length} calls`;
+
+  document.getElementById('rowCount').textContent = `${allRows.length} records`;
+}
+
+function renderChart() {
+  // Group by day, last 14 days
+  const days = 14;
+  const dayMap = {};
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    dayMap[d.toISOString().slice(0,10)] = 0;
+  }
+  allRows.forEach(r => {
+    const d = r.timestamp.slice(0,10);
+    if (dayMap.hasOwnProperty(d)) dayMap[d] += r.cost;
+  });
+
+  const labels = Object.keys(dayMap).map(d => {
+    const dt = new Date(d + 'T00:00:00');
+    return dt.toLocaleDateString('en-MY', {month:'short', day:'numeric'});
+  });
+  const values = Object.values(dayMap);
+
+  if (chartInstance) chartInstance.destroy();
+
+  const ctx = document.getElementById('costChart').getContext('2d');
+  chartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        data: values,
+        backgroundColor: values.map((v,i) =>
+          i === values.length - 1 ? 'rgba(247,129,102,0.8)' : 'rgba(247,129,102,0.2)'
+        ),
+        borderColor: values.map((v,i) =>
+          i === values.length - 1 ? '#f78166' : 'rgba(247,129,102,0.4)'
+        ),
+        borderWidth: 1,
+        borderRadius: 3,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#161b22',
+          borderColor: '#30363d',
+          borderWidth: 1,
+          titleColor: '#7d8590',
+          bodyColor: '#f78166',
+          titleFont: { family: 'JetBrains Mono', size: 10 },
+          bodyFont: { family: 'JetBrains Mono', size: 12 },
+          callbacks: {
+            label: ctx => ' $' + ctx.raw.toFixed(4)
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: 'rgba(33,38,45,0.8)', drawBorder: false },
+          ticks: {
+            color: '#7d8590',
+            font: { family: 'JetBrains Mono', size: 9 },
+            maxRotation: 45,
+          }
+        },
+        y: {
+          grid: { color: 'rgba(33,38,45,0.8)', drawBorder: false },
+          ticks: {
+            color: '#7d8590',
+            font: { family: 'JetBrains Mono', size: 9 },
+            callback: v => '$' + v.toFixed(3)
+          },
+          beginAtZero: true,
+        }
+      }
+    }
+  });
+}
+
+function renderWorkflows() {
+  const wfMap = {};
+  allRows.forEach(r => {
+    if (!wfMap[r.workflow]) wfMap[r.workflow] = { cost: 0, calls: 0 };
+    wfMap[r.workflow].cost  += r.cost;
+    wfMap[r.workflow].calls += 1;
+  });
+
+  const sorted = Object.entries(wfMap).sort((a,b) => b[1].cost - a[1].cost);
+  const maxCost = sorted[0]?.[1].cost || 1;
+
+  document.getElementById('wfCount').textContent = `${sorted.length} workflows`;
+
+  if (!sorted.length) {
+    document.getElementById('workflowList').innerHTML = '<div class="empty-msg">No data yet</div>';
+    return;
+  }
+
+  document.getElementById('workflowList').innerHTML = sorted.map(([name, s]) => `
+    <div class="wf-row">
+      <div class="wf-meta">
+        <span class="wf-name" title="${name}">${name}</span>
+        <span class="wf-cost">${fmtCost(s.cost)}</span>
+      </div>
+      <div class="wf-bar-bg">
+        <div class="wf-bar-fill" style="width:${(s.cost/maxCost*100).toFixed(1)}%"></div>
+      </div>
+      <div class="wf-calls">${s.calls} call${s.calls !== 1 ? 's' : ''}</div>
+    </div>
+  `).join('');
+}
+
+function renderTable() {
+  if (!allRows.length) {
+    document.getElementById('logTable').innerHTML = '<div class="empty-msg">No records found in sheet</div>';
+    return;
+  }
+
+  const recent = [...allRows].reverse().slice(0, 50);
+  const today = todayStr();
+
+  const rows = recent.map(r => {
+    const isToday = r.timestamp.startsWith(today);
+    const dt = toDate(r.timestamp);
+    const timeStr = dt
+      ? dt.toLocaleString('en-MY', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})
+      : r.timestamp;
+
+    return `<tr>
+      <td class="td-time">${timeStr}${isToday ? ' <span class="today-badge">today</span>' : ''}</td>
+      <td class="td-workflow" title="${r.workflow}">${r.workflow}</td>
+      <td class="td-model">${r.model}</td>
+      <td class="td-tokens">${fmt(r.input)} / ${fmt(r.output)}</td>
+      <td class="td-cost">${fmtCost(r.cost)}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('logTable').innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Workflow</th>
+          <th>Model</th>
+          <th>In / Out Tokens</th>
+          <th>Cost</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+// Initial load
+loadData();
+
+// Auto-refresh every 60s
+setInterval(loadData, 60000);
+</script>
+</body>
+</html>
